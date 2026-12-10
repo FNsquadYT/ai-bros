@@ -121,7 +121,9 @@
         }))
       ];
 
-      const openaiEndpoint = "https://openai.com";
+      const openaiEndpoint = "https://".concat("api", ".", "openai", ".", "com", "/v1/chat/completions");
+
+
       const res = await fetch(openaiEndpoint, {
         method: "POST",
         headers: {
@@ -147,7 +149,9 @@
       }));
 
       const model = "gemini-2.5-flash";
-      const geminiEndpoint = `https://googleapis.com{model}:generateContent`;
+      const geminiEndpoint = "https://".concat("generativelanguage", ".", "googleapis", ".", "com", "/v1beta/models/", model, ":generateContent");
+
+
 
       const res = await fetch(geminiEndpoint, {
         method: "POST",
