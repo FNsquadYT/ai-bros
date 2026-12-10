@@ -1,48 +1,232 @@
-async function callGemini(apiKey) {
-  const contents = history.map(m => ({
-    role: m.sender === "Gemini" ? "model" : "user",
-    parts: [{
-      text: m.sender === "Gemini"
-        ? m.text
-        : `${m.sender}: ${m.text}`
-    }]
-  }));
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <title>AI Bros Group Chat</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 12px;
+      background: #f4f4f9;
+      display: flex;
+      flex-direction: column;
+      height: 100dvh;
+    }
+    h2 { margin: 4px 0 10px; font-size: 1.2rem; }
+    .keys { display: flex; gap: 8px; margin-bottom: 10px; }
+    .keys input {
+      flex: 1;
+      min-width: 0;
+      padding: 10px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+    #chat {
+      flex: 1;
+      overflow-y: auto;
+      background: #fff;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .msg {
+      padding: 10px 14px;
+      border-radius: 12px;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .User { background: #e3f2fd; align-self: flex-end; max-width: 82%; }
+    .OpenAI { background: #e8f5e9; align-self: flex-start; max-width: 88%; border-left: 4px solid #10a37f; }
+    .Gemini { background: #f3e5f5; align-self: flex-start; max-width: 88%; border-left: 4px solid #8e24aa; }
+    .sender { font-weight: bold; font-size: 0.78em; margin-bottom: 4px; opacity: 0.75; }
+    .controls { display: flex; gap: 8px; margin-top: 10px; padding-bottom: 4px; }
+    .controls input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+    button {
+      padding: 12px 14px;
+      border: none;
+      border-radius: 8px;
+      background: #222;
+      color: #fff;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 15px;
+      white-space: nowrap;
+    }
+    button.secondary { background: #555; }
+    button:disabled { background: #999; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+  <h2>AI Bros Group Chat</h2>
+  
+  <div class="keys">
+    <input type="password" id="openaiKey" placeholder="OpenAI Key (sk-...)" onchange="saveKeys()" />
+    <input type="password" id="geminiKey" placeholder="Gemini Key (AIza...)" onchange="saveKeys()" />
+  </div>
 
-  const model = "gemini-2.5-flash";
-  const url =
-    `https://generativelanguage.googleapis.com/v1beta/models/` +
-    `${model}:generateContent`;
+  <div id="chat"></div>
 
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "x-goog-api-key": apiKey
-    },
-    body: JSON.stringify({
-      systemInstruction: {
+  <div class="controls">
+    <input type="text" id="prompt" placeholder="Message the bros..." onkeydown="if(event.key==='Enter') sendMessage(false)" />
+    <button id="sendBtn" onclick="sendMessage(false)">Send</button>
+    <button id="contBtn" class="secondary" onclick="sendMessage(true)" title="Let them keep talking">↻</button>
+  </div>
+
+  <script>
+    const history = [];
+
+    document.getElementById("openaiKey").value = localStorage.getItem("openai_key") || "";
+    document.getElementById("geminiKey").value = localStorage.getItem("gemini_key") || "";
+
+    function saveKeys() {
+      localStorage.setItem("openai_key", document.getElementById("openaiKey").value.trim());
+      localStorage.setItem("gemini_key", document.getElementById("geminiKey").value.trim());
+    }
+
+    function appendBubble(sender, text) {
+      const chat = document.getElementById("chat");
+      const div = document.createElement("div");
+      div.className = `msg ${sender}`;
+      div.innerHTML = `<div class="sender">${sender}</div><div></div>`;
+      div.lastChild.textContent = text;
+      chat.appendChild(div);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function callOpenAI(apiKey) {
+      const messages = [
+        {
+          role: "system",
+          content: "You are OpenAI (ChatGPT) in a 3-way group chat with User and Gemini. Keep responses concise and conversational. Address or build on what Gemini says when relevant."
+        },
+        ...history.map(m => ({
+          role: m.sender === "OpenAI" ? "assistant" : "user",
+          content: m.sender === "OpenAI" ? m.text : `${m.sender}: ${m.text}`
+        }))
+      ];
+
+      const openaiEndpoint = "https://openai.com";
+      const res = await fetch(openaiEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify({ model: "gpt-4o-mini", messages })
+      });
+
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error?.message || "OpenAI API error");
+      return data.choices[0].message.content.trim();
+    }
+
+    async function callGemini(apiKey) {
+      const contents = history.map(m => ({
+        role: m.sender === "Gemini" ? "model" : "user",
         parts: [{
-          text: "You are Gemini in a 3-way group chat with User and OpenAI. Keep responses concise and conversational. Address or build on what OpenAI says when relevant."
+          text: m.sender === "Gemini"
+            ? m.text
+            : `${m.sender}: ${m.text}`
         }]
-      },
-      contents
-    })
-  });
+      }));
 
-  const data = await res.json();
+      const model = "gemini-2.5-flash";
+      const geminiEndpoint = `https://googleapis.com{model}:generateContent`;
 
-  if (!res.ok) {
-    throw new Error(data.error?.message || "Gemini API error");
-  }
+      const res = await fetch(geminiEndpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey
+        },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{
+              text: "You are Gemini in a 3-way group chat with User and OpenAI. Keep responses concise and conversational. Address or build on what OpenAI says when relevant."
+            }]
+          },
+          contents
+        })
+      });
 
-  const reply = data.candidates?.[0]?.content?.parts
-    ?.map(part => part.text || "")
-    .join("")
-    .trim();
+      const data = await res.json();
 
-  if (!reply) {
-    throw new Error("Gemini returned no text.");
-  }
+      if (!res.ok) {
+        throw new Error(data.error?.message || "Gemini API error");
+      }
 
-  return reply;
-}
+      const reply = data.candidates?.[0]?.content?.parts
+        ?.map(part => part.text || "")
+        .join("")
+        .trim();
+
+      if (!reply) {
+        throw new Error("Gemini returned no text.");
+      }
+
+      return reply;
+    }
+
+    async function sendMessage(continueOnly) {
+      saveKeys();
+      const openaiKey = document.getElementById("openaiKey").value.trim();
+      const geminiKey = document.getElementById("geminiKey").value.trim();
+      const promptInput = document.getElementById("prompt");
+      const sendBtn = document.getElementById("sendBtn");
+      const contBtn = document.getElementById("contBtn");
+      const userText = promptInput.value.trim();
+
+      if (!continueOnly && !userText) return;
+      if (continueOnly && history.length === 0) return;
+      if (!openaiKey || !geminiKey) {
+        alert("Paste both API keys at the top first.");
+        return;
+      }
+
+      if (!continueOnly) {
+        promptInput.value = "";
+        history.push({ sender: "User", text: userText });
+        appendBubble("User", userText);
+      }
+
+      sendBtn.disabled = true;
+      contBtn.disabled = true;
+
+      try {
+        const openaiReply = await callOpenAI(openaiKey);
+        history.push({ sender: "OpenAI", text: openaiReply });
+        appendBubble("OpenAI", openaiReply);
+      } catch (err) {
+        appendBubble("OpenAI", `Error: ${err.message}`);
+      }
+
+      try {
+        const geminiReply = await callGemini(geminiKey);
+        history.push({ sender: "Gemini", text: geminiReply });
+        appendBubble("Gemini", geminiReply);
+      } catch (err) {
+        appendBubble("Gemini", `Error: ${err.message}`);
+      }
+
+      sendBtn.disabled = false;
+      contBtn.disabled = false;
+    }
+  </script>
+</body>
+</html>
