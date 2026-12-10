@@ -1,0 +1,48 @@
+async function callGemini(apiKey) {
+  const contents = history.map(m => ({
+    role: m.sender === "Gemini" ? "model" : "user",
+    parts: [{
+      text: m.sender === "Gemini"
+        ? m.text
+        : `${m.sender}: ${m.text}`
+    }]
+  }));
+
+  const model = "gemini-2.5-flash";
+  const url =
+    `https://generativelanguage.googleapis.com/v1beta/models/` +
+    `${model}:generateContent`;
+
+  const res = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-goog-api-key": apiKey
+    },
+    body: JSON.stringify({
+      systemInstruction: {
+        parts: [{
+          text: "You are Gemini in a 3-way group chat with User and OpenAI. Keep responses concise and conversational. Address or build on what OpenAI says when relevant."
+        }]
+      },
+      contents
+    })
+  });
+
+  const data = await res.json();
+
+  if (!res.ok) {
+    throw new Error(data.error?.message || "Gemini API error");
+  }
+
+  const reply = data.candidates?.[0]?.content?.parts
+    ?.map(part => part.text || "")
+    .join("")
+    .trim();
+
+  if (!reply) {
+    throw new Error("Gemini returned no text.");
+  }
+
+  return reply;
+}
